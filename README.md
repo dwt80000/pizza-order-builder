@@ -11,13 +11,18 @@ You need JDK 21 or later. The Maven wrapper downloads the rest.
 
 ## Run it
 
+From the root of the repository (on Windows, use `mvnw.cmd`):
+
 ```sh
 ./mvnw package                                       # build and run all tests
 java -jar service/target/service-1.0.0-app.jar       # terminal 1: service on 127.0.0.1:8080
 java -jar builder/target/builder-1.0.0-app.jar       # terminal 2: order builder
 ```
 
-`./mvnw test` runs only the tests. In the builder, try:
+`./mvnw test` runs only the tests. If port 8080 is taken, start the service with `--server.port=9090`
+and give the builder the address: `java -jar builder/target/builder-1.0.0-app.jar http://127.0.0.1:9090`.
+
+In the builder, try:
 
 ```
 add 2 large bacon, extra cheese
@@ -120,6 +125,12 @@ for a broken menu rule, and 409 for a conflict with the current state (`NOT_MODI
 
 ## Design
 
+### Data model
+
+`Menu` holds prices and promo rules. An `Order` is a list of `LineItem`s plus a tip and promo codes,
+and carries no prices. A `Quote` is the result of pricing an order against a menu. `PlacedOrder` is
+what the service stores: the order, the agreed quote, a version and an `OrderStatus`.
+
 ### Money and pricing
 
 Money is a `long` number of cents and rates are `BigDecimal`. No price uses `float` or `double`: tax
@@ -148,7 +159,8 @@ compile. *What it costs* is in `menu.json`.
 | A promo code | An entry in `menu.json` |
 
 `Pricing` does not change for any of these. A size or category without a price stops the service at
-startup. The trade-off is that a new topping needs a rebuild and restart.
+startup. The trade-offs are that a new topping needs a rebuild and restart, and that
+a size or topping that has been ordered cannot be deleted, because stored orders refer to it by name.
 
 Promo codes go through a small rule engine. A rule is a list of *conditions*, an *effect* and a list
 of *conflicts*:
@@ -204,6 +216,11 @@ further effect. The kitchen names the status it wants instead of saying "next", 
 skip a stage. An update carries the version it was based on, so an old update that arrives late, or
 one from a second device, cannot silently overwrite a newer one.
 
+### Libraries
+
+`JdbcClient` instead of JPA, because the guarantees above rest on two conditional `UPDATE`s that are
+easier to check when written out. H2 in a file, because it needs no setup and orders survive a restart.
+
 ### Cut or faked, and what comes next
 
 - **Faked:** the kitchen, which is a `curl` command.
@@ -227,8 +244,8 @@ one from a second device, cannot silently overwrite a newer one.
 
 The race tests call the service directly, because a client that retries would hide errors.
 
-**Not covered:** the prompt loop in `BuilderApplication` (run by hand only), a crash in the middle of
-a write (this relies on H2), H2 file storage (the tests use H2 in memory), and sustained load.
+**Not covered:** the prompt loop in `BuilderApplication` (run by hand only), the H2 file
+(the tests use H2 in memory; that orders survive `kill -9` was checked by hand), and sustained load.
 
 ## AI usage
 
@@ -237,14 +254,17 @@ I used Claude Code to draft the code, tests and this README, and had it walk me 
 **Output I rejected or changed:** I had the first draft, in Python, rebuilt in Java and Spring Boot,
 which I know better. I changed SAVE5 from a code that stayed on the order, inactive, until it passed
 $20 to one that is refused at once with a reason. I also asked for enums instead of strings for sizes
-and toppings, a general rule engine for promos, and a full code review, which found two crashes the
-tests had missed.
+and toppings, a general rule engine for promos, and repeated code reviews. They found bugs the
+tests had missed, including two crashes and a way to end up with two orders.
 
 **My own ideas that I dropped:** `float` for money, and rounding only at the end. Checked against
 thousands of generated orders, the first got some taxes wrong by a cent and the second printed lines
 that did not add up. A separate server to push menu changes was too much for this exercise.
 
-**What I verified myself, and how:** I priced an order by hand from the rules in the brief: one medium
+**What I verified myself, and how:** That a retry never creates a second order. I started the service
+with `--pizza.drop-responses=3`, so it saved the order but its replies were lost. My first `submit`
+got no answer, the second returned an order ID, and `GET /kitchen/orders` listed exactly one order,
+with that ID. I also priced an order by hand from the rules in the brief: one medium
 pizza with garlic and onions and a $2 tip. 7 + 0.77 + 0.56 = $8.33, plus 6.5% tax and the tip, is
-$10.87, and the program shows the same total. I also read the test cases and ran the suite myself;
+$10.87, and the program shows the same total. Finally, I read the test cases and ran the suite;
 every test passed.
