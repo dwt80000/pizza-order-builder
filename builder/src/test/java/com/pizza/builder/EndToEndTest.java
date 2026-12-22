@@ -152,7 +152,7 @@ class EndToEndTest {
         console.run("add 1 large");
         var before = session.draft();
         for (String bad : new String[]{"add two large", "add 1", "add", "qty 9 1", "qty 1 0", "size 1 huge",
-                "top 1 anchovies", "untop 1 bacon", "remove x", "tip abc", "tip", "promo NOPE", "unpromo SAVE5",
+                "top 1 anchovies", "untop 1 bacon", "remove x", "tip abc", "tip", "promo NOPE", "unpromo SAVE5", "open",
                 "dance"}) {
             assertThatThrownBy(() -> console.run(bad)).as(bad).isInstanceOf(OrderException.class);
         }

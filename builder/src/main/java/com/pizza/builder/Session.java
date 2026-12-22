@@ -127,7 +127,7 @@ public class Session {
         for (String code : order.promoCodes()) {
             engine.unmetReason(code, context).ifPresentOrElse(
                     reason -> removed.add(code + " was removed: " + reason
-                            + ". Enter it again when your order qualifies."),
+                            + "."),
                     () -> kept.add(code));
         }
         draft = new Order(order.items(), order.tip(), kept);
@@ -215,6 +215,9 @@ public class Session {
     }
 
     public PlacedOrder open(String id) {
+        if (id.isBlank()) {
+            throw new OrderException("MISSING_ID", "Give the ID of the order to open.");
+        }
         requireNothingPending();
         PlacedOrder found = client.get(id);
         accept(found.order(), menu);
@@ -243,7 +246,7 @@ public class Session {
     }
 
     private void refreshMenuAfter(RefusedException e) {
-        if (!List.of("PRICE_MISMATCH", "PROMO_NOT_ELIGIBLE").contains(e.code())) {
+        if (!List.of("PRICE_MISMATCH", "PROMO_NOT_ELIGIBLE", "UNKNOWN_PROMO").contains(e.code())) {
             return;
         }
         try {

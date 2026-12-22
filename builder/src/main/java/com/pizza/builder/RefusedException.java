@@ -6,8 +6,8 @@ public class RefusedException extends RuntimeException {
     private final transient PlacedOrder current;
 
     RefusedException(String code, String message, PlacedOrder current) {
-        super(message);
-        this.code = code;
+        super(message == null ? "The order service refused the request." : message);
+        this.code = code == null ? "UNKNOWN" : code; // for example a 404 from some other server
         this.current = current;
     }
 

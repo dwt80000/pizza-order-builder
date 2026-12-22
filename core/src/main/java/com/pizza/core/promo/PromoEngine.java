@@ -45,8 +45,11 @@ public final class PromoEngine {
         }
     }
 
-    /** Empty when every condition of the code is met, otherwise the first reason it is not. */
+    /** Empty when the code can be used, otherwise the first reason it cannot. */
     public Optional<String> unmetReason(String code, RuleContext context) {
+        if (!rules.containsKey(code)) {
+            return Optional.of("it is no longer offered");
+        }
         return rules.get(code).conditions().stream()
                 .flatMap(condition -> condition.unmetReason(context).stream()).findFirst();
     }

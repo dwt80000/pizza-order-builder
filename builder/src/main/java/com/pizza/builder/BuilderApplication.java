@@ -12,7 +12,7 @@ public class BuilderApplication {
         Menu menu;
         try {
             menu = client.menu();
-        } catch (NoAnswerException e) {
+        } catch (NoAnswerException | RefusedException e) {
             System.out.println("The order service is not answering. You can build an order with the built-in menu; "
                     + "prices are confirmed when you send it.");
             menu = Menu.load();
