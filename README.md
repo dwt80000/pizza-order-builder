@@ -220,8 +220,13 @@ one from a second device, cannot silently overwrite a newer one.
 
 `JdbcClient` instead of JPA, because the guarantees above rest on two conditional `UPDATE`s that are
 easier to check when written out. H2 in a file, because it needs no setup and orders survive a restart.
+It runs with `WRITE_DELAY=0`: by default H2 can confirm an order up to 500 ms before writing it to the
+file, and killing the service in that window lost the order.
 
 ### Cut or faked, and what comes next
+
+I put the effort into pricing and into what happens when a request is lost, late or repeated, because
+mistakes there cost the customer money. Breadth and appearance came second.
 
 - **Faked:** the kitchen, which is a `curl` command.
 - **Cut:** saving the unsent draft and pending key to disk. This closes the gap above and is what I would build first.
