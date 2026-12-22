@@ -104,9 +104,8 @@ class EndToEndTest {
         session = newSession(outdated);
         console = new Console(session);
         assertThat(console.run("add 1 large")).endsWith("$11.72");
-        assertRefused("PRICE_MISMATCH", "submit");
+        assertThat(console.run("submit")).contains("The price has changed").endsWith("$12.78");
         assertThat(newOrders()).isZero();
-        assertThat(console.run("show")).endsWith("$12.78");
         assertThat(console.run("submit")).endsWith("$12.78");
     }
 
@@ -163,6 +162,7 @@ class EndToEndTest {
     @ValueSource(strings = {"", "{", "[]", "null", "{\"order\": 5}", "{\"oops\": 1}",
             "{\"order\": {\"items\": [{\"size\": \"large\", \"quantity\": 1.5}]}, \"expectedTotalCents\": 1278}",
             "{\"order\": {\"items\": [null]}, \"expectedTotalCents\": 0}",
+            "{\"order\": {\"items\": [{\"size\": \"large\", \"quantity\": 1, \"toppings\": [null]}]}}",
             "{\"order\": {\"items\": [], \"tip\": {\"type\": \"card\"}}, \"expectedTotalCents\": 0}"})
     void malformedRequestsAreTheCallersFault(String body) throws Exception {
         assertThat(post(body, "a-good-key").statusCode()).isBetween(400, 422);
@@ -180,8 +180,21 @@ class EndToEndTest {
         assertThat(post("{}", null).statusCode()).isEqualTo(400);
     }
 
+    @Test
+    void aStatusMustBeNamedNotNumbered() throws Exception {
+        console.run("add 1 large");
+        console.run("submit");
+        String id = session.placed().id();
+        assertThat(post("/kitchen/orders/" + id + "/status", "{\"status\": 1}", null).statusCode()).isEqualTo(400);
+        assertThat(service.get(id).status()).isEqualTo(OrderStatus.NOT_STARTED);
+    }
+
     private HttpResponse<String> post(String body, String key) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/orders"))
+        return post("/orders", body, key);
+    }
+
+    private HttpResponse<String> post(String path, String body, String key) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
         if (key != null) {
             request.header("Idempotency-Key", key);

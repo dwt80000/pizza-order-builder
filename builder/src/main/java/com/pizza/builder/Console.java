@@ -11,6 +11,8 @@ import com.pizza.core.Topping;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** Turns one typed command into a call on the session and the text to print. */
@@ -42,10 +44,11 @@ public class Console {
         String[] args = rest.split("\\s+", 2);
         String first = args[0];
         String second = args.length > 1 ? args[1] : "";
-        switch (words[0].toLowerCase()) {
+        switch (words[0].toLowerCase(Locale.ROOT)) {
             case "add" -> session.add(parseItem(number(first), second));
             case "qty" -> session.change(number(first), i -> new LineItem(i.size(), number(second), i.toppings()));
-            case "size" -> session.change(number(first), i -> new LineItem(Size.parse(second), i.quantity(), i.toppings()));
+            case "size" -> session.change(number(first),
+                    i -> new LineItem(Size.parse(second), i.quantity(), i.toppings()));
             case "top" -> session.addTopping(number(first), Topping.parse(second));
             case "untop" -> session.removeTopping(number(first), Topping.parse(second));
             case "remove" -> session.remove(number(rest));
@@ -58,10 +61,10 @@ public class Console {
                 return summary(session.open(rest)) + "\n" + total();
             }
             case "submit" -> {
-                return summary(session.submit());
+                return send(session::submit);
             }
             case "update" -> {
-                return summary(session.update());
+                return send(session::update);
             }
             case "cancel" -> {
                 return summary(session.cancel());
@@ -82,6 +85,19 @@ public class Console {
                     "Unknown command '" + words[0] + "'. Type 'help'.");
         }
         return total();
+    }
+
+    /** A refusal can bring new prices or remove a promo code. If so, show the new total with it. */
+    private String send(Supplier<PlacedOrder> request) {
+        Quote before = session.quote();
+        try {
+            return summary(request.get());
+        } catch (RefusedException e) {
+            if (session.quote().equals(before)) {
+                throw e;
+            }
+            return "! " + e.getMessage() + "\n" + total();
+        }
     }
 
     private static LineItem parseItem(int quantity, String text) {

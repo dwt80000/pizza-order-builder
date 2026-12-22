@@ -126,8 +126,7 @@ public class Session {
         var removed = new ArrayList<String>();
         for (String code : order.promoCodes()) {
             engine.unmetReason(code, context).ifPresentOrElse(
-                    reason -> removed.add(code + " was removed: " + reason
-                            + "."),
+                    reason -> removed.add(code + " was removed: " + reason + "."),
                     () -> kept.add(code));
         }
         draft = new Order(order.items(), order.tip(), kept);
@@ -168,7 +167,9 @@ public class Session {
             pending = null;
             return placed;
         } catch (RefusedException e) {
-            pending = null; // a definite no, so nothing was created
+            if (e.provesNothingWasStored()) {
+                pending = null;
+            }
             refreshMenuAfter(e);
             throw e;
         }

@@ -15,6 +15,14 @@ public class RefusedException extends RuntimeException {
         return code;
     }
 
+    /**
+     * Whether this proves that no order exists for the key that was sent. A refusal without one of
+     * our codes may come from a proxy, and a reused key means that an order does exist.
+     */
+    boolean provesNothingWasStored() {
+        return !code.equals("UNKNOWN") && !code.equals("IDEMPOTENCY_KEY_REUSED");
+    }
+
     PlacedOrder currentOr(PlacedOrder fallback) {
         return current == null ? fallback : current;
     }

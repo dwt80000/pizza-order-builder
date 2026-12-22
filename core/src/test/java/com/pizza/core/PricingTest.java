@@ -12,6 +12,7 @@ import com.pizza.core.promo.RuleContext;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -184,6 +185,17 @@ class PricingTest {
         assertRefused("INVALID_QUANTITY", () -> quote("0", List.of(), item(101, "small")));
         assertRefused("UNKNOWN_TOPPING", () -> quote("0", List.of(), item(1, "small", "anchovies")));
         assertRefused("DUPLICATE_TOPPING", () -> quote("0", List.of(), item(1, "small", "bacon", " Bacon")));
+    }
+
+    @Test
+    void moneyLooksTheSameInEveryCountry() {
+        Locale before = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.GERMANY);
+            assertThat(Money.format(123_456)).isEqualTo("$1,234.56");
+        } finally {
+            Locale.setDefault(before);
+        }
     }
 
     @Test

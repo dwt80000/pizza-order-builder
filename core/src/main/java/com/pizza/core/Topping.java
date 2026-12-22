@@ -6,7 +6,11 @@ import static com.pizza.core.ToppingCategory.PREMIUM;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
-/** The toppings we offer. A customer can mix any of them on one pizza. */
+/**
+ * The toppings we offer. A customer can mix any of them on one pizza.
+ *
+ * <p>Do not rename or delete one that has been ordered: stored orders refer to it by name.
+ */
 public enum Topping {
     PEPPERONI("pepperoni", BASIC),
     SAUSAGE("sausage", BASIC),

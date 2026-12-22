@@ -66,7 +66,7 @@ public class OrderService {
     /** Replaces the contents of an order that is Not Started and still at the expected version. */
     public PlacedOrder update(String id, int expectedVersion, Order order, Long expectedTotalCents) {
         PlacedOrder current = get(id);
-        if (alreadyApplied(current, order, expectedTotalCents)) {
+        if (alreadyApplied(current, expectedVersion, order, expectedTotalCents)) {
             return current;
         }
         requireEditable(current);
@@ -77,7 +77,7 @@ public class OrderService {
         }
         // Something else got in between the read and the write. Find out what.
         current = get(id);
-        if (alreadyApplied(current, order, expectedTotalCents)) {
+        if (alreadyApplied(current, expectedVersion, order, expectedTotalCents)) {
             return current;
         }
         requireEditable(current);
@@ -116,8 +116,11 @@ public class OrderService {
         if (order.items().isEmpty()) {
             throw new OrderException("EMPTY_ORDER", "Add at least one pizza before sending the order.");
         }
+        if (expectedTotalCents == null) {
+            throw ApiException.badRequest("MISSING_TOTAL", "expectedTotalCents is required.");
+        }
         Quote quote = Pricing.quote(order, menu);
-        if (expectedTotalCents == null || quote.totalCents() != expectedTotalCents) {
+        if (quote.totalCents() != expectedTotalCents) {
             throw ApiException.priceMismatch(quote);
         }
         return quote;
@@ -132,8 +135,12 @@ public class OrderService {
         });
     }
 
-    private static boolean alreadyApplied(PlacedOrder current, Order order, Long totalCents) {
-        return current.status() != OrderStatus.CANCELLED && current.matches(order, totalCents);
+    /**
+     * Whether this is a retry of an update that landed. At the expected version it is a new update,
+     * even with the same contents, and must raise the version to shut out older ones still on their way.
+     */
+    private static boolean alreadyApplied(PlacedOrder current, int expectedVersion, Order order, Long totalCents) {
+        return current.version() != expectedVersion && current.status() != OrderStatus.CANCELLED && current.matches(order, totalCents);
     }
 
     private static void requireEditable(PlacedOrder current) {

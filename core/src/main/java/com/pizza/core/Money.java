@@ -2,6 +2,7 @@ package com.pizza.core;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Locale;
 
 /** Money is a whole number of cents in a long. Rates are BigDecimal. No float or double. */
 public final class Money {
@@ -15,6 +16,6 @@ public final class Money {
 
     public static String format(long cents) {
         long abs = Math.abs(cents);
-        return "%s$%,d.%02d".formatted(cents < 0 ? "-" : "", abs / 100, abs % 100);
+        return String.format(Locale.ROOT, "%s$%,d.%02d", cents < 0 ? "-" : "", abs / 100, abs % 100);
     }
 }

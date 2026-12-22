@@ -8,7 +8,14 @@ import java.util.Scanner;
 /** The order builder. Optional argument: the service URL. */
 public class BuilderApplication {
     public static void main(String[] args) {
-        var client = new ServiceClient(args.length > 0 ? args[0] : "http://127.0.0.1:8080", Duration.ofSeconds(3));
+        ServiceClient client;
+        try {
+            client = new ServiceClient(args.length > 0 ? args[0] : "http://127.0.0.1:8080", Duration.ofSeconds(3));
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            System.exit(1);
+            return;
+        }
         Menu menu;
         try {
             menu = client.menu();

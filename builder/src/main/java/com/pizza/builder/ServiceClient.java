@@ -13,6 +13,9 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,7 +38,10 @@ public class ServiceClient {
     private final Duration timeout;
 
     public ServiceClient(String baseUrl, Duration timeout) {
-        this.baseUrl = baseUrl;
+        if (!baseUrl.matches("https?://[^/\\s]+/*")) {
+            throw new IllegalArgumentException("The service address must look like http://127.0.0.1:8080, not " + baseUrl);
+        }
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
         this.timeout = timeout;
     }
 
@@ -64,8 +70,25 @@ public class ServiceClient {
         return "/orders/" + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
+    /** HttpRequest.timeout stops counting once the headers arrive. This limits the whole reply. */
+    private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException, TimeoutException {
+        var reply = http.sendAsync(request, BodyHandlers.ofString());
+        try {
+            return reply.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException e) {
+            throw new IOException(e.getCause());
+        } finally {
+            reply.cancel(true); // no effect if it has completed
+        }
+    }
+
+    /** 408 and 429 mean "try again", like a 5xx, so they must not end a pending submit. */
+    private static boolean isDefiniteRefusal(int status) {
+        return status >= 400 && status < 500 && status != 408 && status != 429;
+    }
+
     private <T> T call(String method, String path, Object body, Map<String, String> headers, Class<T> type) {
-        var request = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(timeout)
+        var request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json")
                 .method(method, body == null ? BodyPublishers.noBody()
                         : BodyPublishers.ofString(json.writeValueAsString(body)));
@@ -73,15 +96,15 @@ public class ServiceClient {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             try {
                 Thread.sleep(200L * attempt);
-                HttpResponse<String> response = http.send(request.build(), BodyHandlers.ofString());
+                HttpResponse<String> response = send(request.build());
                 if (response.statusCode() < 300) {
                     return json.readValue(response.body(), type);
                 }
-                if (response.statusCode() >= 400 && response.statusCode() < 500) {
+                if (isDefiniteRefusal(response.statusCode())) {
                     Problem problem = json.readValue(response.body(), Problem.class);
                     throw new RefusedException(problem.code(), problem.detail(), problem.current());
                 }
-            } catch (IOException | JacksonException unusableReply) {
+            } catch (IOException | TimeoutException | JacksonException unusableReply) {
                 // Timed out, cut off or garbled: try again.
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

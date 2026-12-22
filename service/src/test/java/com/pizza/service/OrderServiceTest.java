@@ -197,10 +197,19 @@ class OrderServiceTest {
     }
 
     @Test
+    void goingBackToTheOriginalContentsAlsoShutsOutALateUpdate() {
+        String id = place().id();
+        // An update to two pizzas is stuck in the network. The customer changes back to one and sends that.
+        service.update(id, 1, larges(1), ONE);
+        assertRefused("VERSION_CONFLICT", () -> service.update(id, 1, larges(2), TWO));
+        assertThat(service.get(id).order()).isEqualTo(larges(1));
+    }
+
+    @Test
     void theServiceDoesNotTrustTheClient() {
         int before = service.all().size();
         assertRefused("PRICE_MISMATCH", () -> service.submit(newKey(), larges(1), 1L));
-        assertRefused("PRICE_MISMATCH", () -> service.submit(newKey(), larges(1), null));
+        assertRefused("MISSING_TOTAL", () -> service.submit(newKey(), larges(1), null));
         assertRefused("EMPTY_ORDER", () -> service.submit(newKey(), Order.EMPTY, 0L));
         assertRefused("INVALID_QUANTITY", () -> service.submit(newKey(), larges(-1), -ONE));
         var save5 = new Order(larges(1).items(), Tip.NONE, List.of("SAVE5"));
