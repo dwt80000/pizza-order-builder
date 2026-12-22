@@ -17,6 +17,7 @@
     <modules>
         <module>core</module>
         <module>service</module>
+        <module>builder</module>
     </modules>
 
     <properties>
