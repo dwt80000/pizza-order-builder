@@ -1,6 +1,7 @@
 package com.pizza.core;
 
 import com.pizza.core.promo.PromoEngine;
+import com.pizza.core.promo.PromoEngine.Discount;
 import com.pizza.core.promo.RuleContext;
 import java.util.List;
 
@@ -17,15 +18,28 @@ public final class Pricing {
 
     /** Prices an order that {@link OrderValidator} accepts. */
     public static Quote quote(Order order, Menu menu) {
-        List<Long> lines = order.items().stream()
-                .map(item -> unitPriceCents(item, menu) * item.quantity()).toList();
-        long subtotal = lines.stream().mapToLong(Long::longValue).sum();
-        var promos = new PromoEngine(menu.promos()).apply(order.promoCodes(), new RuleContext(order, subtotal));
-        long discounted = subtotal - promos.totalCents();
+        List<Long> lines = lineTotalsCents(order, menu);
+        long subtotal = sum(lines);
+        List<Discount> discounts = new PromoEngine(menu.promos())
+                .apply(order.promoCodes(), new RuleContext(order, subtotal));
+        long discounted = subtotal - sum(discounts.stream().map(Discount::cents).toList());
         long tax = Money.share(menu.taxRate(), discounted);
         long bill = discounted + tax;
         long tip = order.tip().on(bill);
-        return new Quote(lines, subtotal, promos.discounts(), tax, tip, bill + tip, promos.notices());
+        return new Quote(lines, subtotal, discounts, tax, tip, bill + tip);
+    }
+
+    /** What promo conditions look at: pizzas and toppings, before discounts, tax and tip. */
+    public static RuleContext promoContext(Order order, Menu menu) {
+        return new RuleContext(order, sum(lineTotalsCents(order, menu)));
+    }
+
+    private static List<Long> lineTotalsCents(Order order, Menu menu) {
+        return order.items().stream().map(item -> unitPriceCents(item, menu) * item.quantity()).toList();
+    }
+
+    private static long sum(List<Long> cents) {
+        return cents.stream().mapToLong(Long::longValue).sum();
     }
 
     private static long unitPriceCents(LineItem item, Menu menu) {

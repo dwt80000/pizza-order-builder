@@ -27,8 +27,8 @@ public record Order(List<LineItem> items, Tip tip, List<String> promoCodes) {
     }
 
     private static String describe(LineItem item) {
-        return "%d %s %s with %s".formatted(item.quantity(), item.size(),
+        return "%d %s %s with %s".formatted(item.quantity(), item.size().label(),
                 item.quantity() == 1 ? "pizza" : "pizzas",
-                item.toppings().isEmpty() ? "no toppings" : String.join(", ", item.toppings()));
+                item.toppings().isEmpty() ? "no toppings" : item.toppings().stream().map(Topping::label).collect(Collectors.joining(", ")));
     }
 }

@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +26,7 @@ class PricingTest {
     private static final Menu MENU = Menu.load();
 
     private static LineItem item(int quantity, String size, String... toppings) {
-        return new LineItem(size, quantity, List.of(toppings));
+        return new LineItem(Size.parse(size), quantity, Stream.of(toppings).map(Topping::parse).toList());
     }
 
     private static Quote quote(String tip, List<String> promos, LineItem... items) {
@@ -58,7 +59,7 @@ class PricingTest {
         // tax 1.6705 -> 1.67; bill 27.37; 15% tip 4.1055 -> 4.11; total 31.48
         Quote q = quote("15%", List.of("ilovepizza"), item(2, "large", "pepperoni", "bacon"));
         assertThat(q).isEqualTo(new Quote(List.of(2856L), 2856, List.of(new Discount("ILOVEPIZZA", 286)),
-                167, 411, 3148, List.of()));
+                167, 411, 3148));
     }
 
     @Test
@@ -80,11 +81,14 @@ class PricingTest {
 
     @Test
     void printedAmountsAlwaysAddUp() {
-        for (String size : MENU.sizes().keySet()) {
+        for (Size size : Size.values()) {
             for (int quantity : new int[]{1, 3, 7}) {
                 for (String tip : List.of("0", "3.33", "18%", "12.75%")) {
                     for (List<String> promos : List.of(List.<String>of(), List.of("SAVE5"), List.of("ILOVEPIZZA"))) {
-                        Quote q = quote(tip, promos, item(quantity, size, "garlic", "onions"), item(1, size));
+                        if (quantity == 1 && promos.contains("SAVE5")) {
+                            continue; // can be under $20
+                        }
+                        Quote q = quote(tip, promos, item(quantity, size.label(), "garlic", "onions"), item(1, size.label()));
                         long discounts = q.discounts().stream().mapToLong(Discount::cents).sum();
                         assertThat(q.lineTotalsCents().stream().mapToLong(c -> c).sum()).isEqualTo(q.subtotalCents());
                         assertThat(q.subtotalCents() - discounts + q.taxCents() + q.tipCents())
@@ -97,9 +101,8 @@ class PricingTest {
 
     @Test
     void save5NeedsStrictlyMoreThanTwentyDollars() {
-        Quote atTwenty = quote("10", List.of("SAVE5"), item(4, "small")); // the tip does not count
-        assertThat(atTwenty.discounts()).isEmpty();
-        assertThat(atTwenty.notices()).hasSize(1);
+        // Exactly $20.00, and neither the tip nor the tax helps to reach the threshold.
+        assertRefused("PROMO_NOT_ELIGIBLE", () -> quote("10", List.of("SAVE5"), item(4, "small")));
         Quote above = quote("0", List.of("SAVE5"), item(3, "small"), item(1, "small", "onions"));
         assertThat(above.discounts()).containsExactly(new Discount("SAVE5", 500));
     }
@@ -114,21 +117,25 @@ class PricingTest {
     }
 
     @Test
-    void newMenuEntriesAreDataOnly() {
-        String json = JsonMapper.shared().writeValueAsString(MENU)
-                .replace("\"sizes\":{", "\"sizes\":{\"party\":{\"priceCents\":2050},")
-                .replace("\"toppingCategories\":{", "\"toppingCategories\":{\"luxury\":{\"rate\":\"0.25\"},")
-                .replace("\"toppings\":{", "\"toppings\":{\"truffle\":\"luxury\",")
-                .replace("\"promos\":{", """
-                        "promos":{"PARTY20":{"conditions":[{"type":"subtotalOver","cents":5000}],
-                        "effect":{"type":"percentOff","rate":"0.20"},"conflictsWith":["SAVE5"]},""");
+    void aNewPromoIsDataOnly() {
+        String json = JsonMapper.shared().writeValueAsString(MENU).replace("\"promos\":{", """
+                "promos":{"PARTY20":{"conditions":[{"type":"subtotalOver","cents":5000}],
+                "effect":{"type":"percentOff","rate":"0.20"},"conflictsWith":["SAVE5"]},""");
         Menu menu = JsonMapper.shared().readValue(json, Menu.class);
-        Quote q = quote(menu, "0", List.of("PARTY20", "ILOVEPIZZA"), item(2, "party", "truffle"));
-        assertThat(q.subtotalCents()).isEqualTo(5126); // 20.50 + 5.125 -> 5.13, twice
-        assertThat(q.discounts()).containsExactly(new Discount("PARTY20", 1025), new Discount("ILOVEPIZZA", 513));
+        Quote q = quote(menu, "0", List.of("PARTY20", "ILOVEPIZZA"), item(5, "large", "onions"));
+        assertThat(q.subtotalCents()).isEqualTo(6480);
+        assertThat(q.discounts()).containsExactly(new Discount("PARTY20", 1296), new Discount("ILOVEPIZZA", 648));
         // Declared only by PARTY20, enforced whichever comes first.
-        assertRefused("PROMO_CONFLICT", () -> quote(menu, "0", List.of("SAVE5", "PARTY20"), item(3, "party")));
-        assertRefused("PROMO_CONFLICT", () -> quote(menu, "0", List.of("PARTY20", "SAVE5"), item(3, "party")));
+        assertRefused("PROMO_CONFLICT", () -> quote(menu, "0", List.of("SAVE5", "PARTY20"), item(5, "large")));
+        assertRefused("PROMO_CONFLICT", () -> quote(menu, "0", List.of("PARTY20", "SAVE5"), item(5, "large")));
+    }
+
+    @Test
+    void aSizeOrCategoryWithoutAPriceStopsTheProgramAtStartup() {
+        assertThatThrownBy(() -> new Menu(MENU.taxRate(), Map.of(Size.SMALL, new Menu.SizePrice(500)),
+                MENU.toppingCategories(), MENU.promos())).hasMessageContaining("every size needs a price");
+        assertThatThrownBy(() -> new Menu(MENU.taxRate(), MENU.sizes(), Map.of(), MENU.promos()))
+                .hasMessageContaining("every topping category needs a rate");
     }
 
     @Test
@@ -139,15 +146,17 @@ class PricingTest {
                 new PromoRule(List.of(threePizzas), new Effect.AmountOff(300), List.of())));
         var two = new Order(List.of(item(2, "small")), Tip.NONE, List.of("TRIO"));
         var three = new Order(List.of(item(3, "small")), Tip.NONE, List.of("TRIO"));
-        assertThat(engine.apply(two.promoCodes(), new RuleContext(two, 1000)).totalCents()).isZero();
-        assertThat(engine.apply(three.promoCodes(), new RuleContext(three, 1500)).totalCents()).isEqualTo(300);
+        assertRefused("PROMO_NOT_ELIGIBLE", () -> engine.check(two.promoCodes(), new RuleContext(two, 1000)));
+        var context = new RuleContext(three, 1500);
+        engine.check(three.promoCodes(), context);
+        assertThat(engine.apply(three.promoCodes(), context)).containsExactly(new Discount("TRIO", 300));
     }
 
     @Test
     void discountsStopAtZero() {
         var promos = new LinkedHashMap<>(MENU.promos());
         promos.put("HUGE", new PromoRule(List.of(), new Effect.AmountOff(99_999), List.of()));
-        var menu = new Menu(MENU.taxRate(), MENU.sizes(), MENU.toppingCategories(), MENU.toppings(), promos);
+        var menu = new Menu(MENU.taxRate(), MENU.sizes(), MENU.toppingCategories(), promos);
         assertThat(quote(menu, "0", List.of("HUGE", "ILOVEPIZZA"), item(1, "small")).totalCents()).isZero();
     }
 
@@ -170,7 +179,7 @@ class PricingTest {
     @Test
     void badItems() {
         assertRefused("UNKNOWN_SIZE", () -> quote("0", List.of(), item(1, "huge")));
-        assertRefused("UNKNOWN_SIZE", () -> quote("0", List.of(), new LineItem(null, 1, null)));
+        assertRefused("MISSING_SIZE", () -> quote("0", List.of(), new LineItem(null, 1, null)));
         assertRefused("INVALID_QUANTITY", () -> quote("0", List.of(), item(0, "small")));
         assertRefused("INVALID_QUANTITY", () -> quote("0", List.of(), item(101, "small")));
         assertRefused("UNKNOWN_TOPPING", () -> quote("0", List.of(), item(1, "small", "anchovies")));
@@ -184,7 +193,7 @@ class PricingTest {
         var mapper = JsonMapper.shared();
         assertThat(mapper.readValue(mapper.writeValueAsString(order), Order.class)).isEqualTo(order);
         assertThat(order.describe()).isEqualTo("""
-                1. 2 large pizzas with bacon, extra cheese
+                1. 2 large pizzas with extra cheese, bacon
                 2. 1 small pizza with no toppings""");
         assertThat(Money.format(-123_456)).isEqualTo("-$1,234.56");
     }

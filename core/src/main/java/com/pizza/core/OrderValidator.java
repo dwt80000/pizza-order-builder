@@ -1,9 +1,7 @@
 package com.pizza.core;
 
 import com.pizza.core.promo.PromoEngine;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Set;
+import java.util.EnumSet;
 
 /** The menu rules for an order. The builder and the service both apply them. */
 public final class OrderValidator {
@@ -15,32 +13,30 @@ public final class OrderValidator {
 
     /** An empty order is valid while it is being built; the service refuses it on submission. */
     public static void check(Order order, Menu menu) {
+        checkItems(order);
+        new PromoEngine(menu.promos()).check(order.promoCodes(), Pricing.promoContext(order, menu));
+    }
+
+    public static void checkItems(Order order) {
         if (order.items().size() > MAX_LINES) {
             throw new OrderException("TOO_MANY_LINES", "An order can have at most " + MAX_LINES + " lines.");
         }
-        order.items().forEach(item -> check(item, menu));
-        new PromoEngine(menu.promos()).check(order.promoCodes());
+        order.items().forEach(OrderValidator::check);
     }
 
-    private static void check(LineItem item, Menu menu) {
-        requireOffered("size", item.size(), menu.sizes().keySet());
+    private static void check(LineItem item) {
+        if (item.size() == null) {
+            throw new OrderException("MISSING_SIZE", "Every pizza needs a size.");
+        }
         if (item.quantity() < 1 || item.quantity() > MAX_QUANTITY) {
             throw new OrderException("INVALID_QUANTITY",
                     "Quantity must be a whole number from 1 to " + MAX_QUANTITY + ".");
         }
-        var seen = new HashSet<String>();
-        for (String topping : item.toppings()) {
-            requireOffered("topping", topping, menu.toppings().keySet());
+        var seen = EnumSet.noneOf(Topping.class);
+        for (Topping topping : item.toppings()) {
             if (!seen.add(topping)) {
-                throw new OrderException("DUPLICATE_TOPPING", topping + " is already on this pizza.");
+                throw new OrderException("DUPLICATE_TOPPING", topping.label() + " is already on this pizza.");
             }
-        }
-    }
-
-    private static void requireOffered(String what, String name, Set<String> offered) {
-        if (!offered.contains(name)) {
-            throw new OrderException("UNKNOWN_" + what.toUpperCase(Locale.ROOT),
-                    "'%s' is not a %s we offer. Choose from: %s.".formatted(name, what, String.join(", ", offered)));
         }
     }
 }

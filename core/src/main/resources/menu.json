@@ -9,20 +9,6 @@
     "basic": {"rate": "0.08"},
     "premium": {"rate": "0.11"}
   },
-  "toppings": {
-    "pepperoni": "basic",
-    "sausage": "basic",
-    "extra cheese": "basic",
-    "onions": "basic",
-    "black olives": "basic",
-    "green peppers": "basic",
-    "bacon": "premium",
-    "chicken": "premium",
-    "garlic": "premium",
-    "artichoke hearts": "premium",
-    "sun-dried tomatoes": "premium",
-    "pineapple": "premium"
-  },
   "promos": {
     "ILOVEPIZZA": {
       "conditions": [],

@@ -7,6 +7,7 @@ import com.pizza.core.LineItem;
 import com.pizza.core.Menu;
 import com.pizza.core.Order;
 import com.pizza.core.OrderException;
+import com.pizza.core.Size;
 import com.pizza.core.Tip;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +35,7 @@ class OrderServiceTest {
 
     /** n large pizzas: 12.00 each plus 6.5% tax. */
     private static Order larges(int n) {
-        return new Order(List.of(new LineItem("large", n, List.of())), Tip.NONE, List.of());
+        return new Order(List.of(new LineItem(Size.LARGE, n, List.of())), Tip.NONE, List.of());
     }
 
     private static final long ONE = 1278, TWO = 2556, THREE = 3834;
@@ -144,7 +145,7 @@ class OrderServiceTest {
         String key = newKey();
         var first = service.submit(key, larges(1), ONE);
         var menu = Menu.load();
-        menu.sizes().put("large", new Menu.Size(9900));
+        menu.sizes().put(Size.LARGE, new Menu.SizePrice(9900));
         var afterRestart = new OrderService(repository, menu, json);
         assertThat(first.created()).isTrue();
         assertThat(afterRestart.submit(key, larges(1), ONE))
@@ -202,6 +203,8 @@ class OrderServiceTest {
         assertRefused("PRICE_MISMATCH", () -> service.submit(newKey(), larges(1), null));
         assertRefused("EMPTY_ORDER", () -> service.submit(newKey(), Order.EMPTY, 0L));
         assertRefused("INVALID_QUANTITY", () -> service.submit(newKey(), larges(-1), -ONE));
+        var save5 = new Order(larges(1).items(), Tip.NONE, List.of("SAVE5"));
+        assertRefused("PROMO_NOT_ELIGIBLE", () -> service.submit(newKey(), save5, ONE));
         assertRefused("INVALID_IDEMPOTENCY_KEY", () -> service.submit("", larges(1), ONE));
         assertRefused("NOT_FOUND", () -> service.get("nope"));
         assertThat(service.all()).hasSize(before);
