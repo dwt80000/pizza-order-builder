@@ -1,0 +1,38 @@
+{
+  "taxRate": "0.065",
+  "sizes": {
+    "small": {"priceCents": 500},
+    "medium": {"priceCents": 700},
+    "large": {"priceCents": 1200}
+  },
+  "toppingCategories": {
+    "basic": {"rate": "0.08"},
+    "premium": {"rate": "0.11"}
+  },
+  "toppings": {
+    "pepperoni": "basic",
+    "sausage": "basic",
+    "extra cheese": "basic",
+    "onions": "basic",
+    "black olives": "basic",
+    "green peppers": "basic",
+    "bacon": "premium",
+    "chicken": "premium",
+    "garlic": "premium",
+    "artichoke hearts": "premium",
+    "sun-dried tomatoes": "premium",
+    "pineapple": "premium"
+  },
+  "promos": {
+    "ILOVEPIZZA": {
+      "conditions": [],
+      "effect": {"type": "percentOff", "rate": "0.10"},
+      "conflictsWith": []
+    },
+    "SAVE5": {
+      "conditions": [{"type": "subtotalOver", "cents": 2000}],
+      "effect": {"type": "amountOff", "cents": 500},
+      "conflictsWith": ["ILOVEPIZZA"]
+    }
+  }
+}
